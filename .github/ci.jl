@@ -127,15 +127,17 @@ function main(;
     litnbs = list_notebooks(basedir, cachedir)
 
     if !isempty(litnbs)
-        ## Execute literate notebooks in worker process(es)
-        ts_lit = pmap(litnbs; on_error=identity) do nb
+        ## Execute literate notebooks in worker process(es).
+        ## retry_delays: retry a notebook when its worker process dies (e.g. the
+        ## runner OOM-kills a worker); the CachingPool replaces the dead worker.
+        ts_lit = pmap(litnbs; on_error=identity, retry_delays=[5, 15, 45]) do nb
             @elapsed run_literate(nb, cachedir; dopostproc)
         end
         rmprocs(workers()) ## Remove worker processes to release some memory
         failed = false
         for (nb, t) in zip(litnbs, ts_lit)
-            if t isa ErrorException
-                println("Notebook: ", nb, "failed with error: \n", t.msg)
+            if t isa Exception
+                println("Notebook: ", nb, " failed with error: \n", sprint(showerror, t))
                 failed = true
             end
         end
